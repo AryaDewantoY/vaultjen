@@ -1,1 +1,57 @@
-pipeline { agent any stages { stage('Checkout') { steps { git branch: 'main', url: 'https://github.com/AryaDewantoY/vaultjen.gits', credentialsId: 'github-pat' } } stage('Build') { steps { echo "Build sukses 🚀" } } } }
+pipeline {
+    agent any
+
+    environment {
+        SONAR_HOST_URL   = "http://sonarqube:9000"
+        SONAR_PROJECT_KEY = "testapp-backend"
+    }
+
+    stages {
+
+        stage('Checkout') {
+            steps {
+                git branch: 'main',
+                    url: 'https://github.com/AryaDewantoY/vaultjen.git',
+                    credentialsId: 'github-pat'
+            }
+        }
+
+        stage('Build & Test') {
+            steps {
+                echo "Build & test sukses dijalankan"
+            }
+        }
+
+        stage('SonarQube Analysis') {
+            steps {
+                withVault([
+                    vaultSecrets: [[
+                        path: 'secret/sonarqube',
+                        secretValues: [
+                            [envVar: 'SONAR_TOKEN', vaultKey: 'token']
+                        ]
+                    ]]
+                ]) {
+                    withSonarQubeEnv('sonarqube') {
+                        sh '''
+                        sonar-scanner \
+                          -Dsonar.projectKey=${SONAR_PROJECT_KEY} \
+                          -Dsonar.sources=. \
+                          -Dsonar.host.url=${SONAR_HOST_URL} \
+                          -Dsonar.login=${SONAR_TOKEN} \
+                          -Dsonar.exclusions=**/vendor/**,**/node_modules/**
+                        '''
+                    }
+                }
+            }
+        }
+
+        stage('Quality Gate') {
+            steps {
+                timeout(time: 2, unit: 'MINUTES') {
+                    waitForQualityGate abortPipeline: true
+                }
+            }
+        }
+    }
+}
